@@ -31,13 +31,15 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
     mu_v = par['mu_v'] + par['d_a'] * par['tau'] + par['sigma_a'] * w_tau
     sigma_v = par['sigma_a'] * np.sqrt(par['tau']) 
 
-    ## cost v and MCO volume u across periods (if v not provided)
     ## cost v and MCO volume u across periods ( if v not provided)
     if( np.any(v==None)):
         v = np.random.normal( mu_v, sigma_v, periods )
-    else:        
-        sigma_v = v.std()
-        
+        v = np.maximum( v, par['mu_v'] )
+    else:
+        mu_v, sigma_v = v.mean(), v.std()
+        mu_v = np.array([mu_v]*periods)
+        sigma_v = np.array([sigma_v]*periods)
+
     u = np.random.normal( par['mu_u'], par['sigma_u'], periods )
 
     ## Calculate the hidden third party size

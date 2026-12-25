@@ -34,10 +34,12 @@ def H3PAKyle_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, mi
     ## cost v and MCO volume u across periods ( if v not provided)
     if( np.any(v==None)):
         v = np.random.normal( mu_v, sigma_v, periods )
-        v = np.maximum( v, par['mu_v'] ) 
-    else:        
-        sigma_v = v.std()
-    
+        v = np.maximum( v, par['mu_v'] )
+    else:
+        mu_v, sigma_v = v.mean(), v.std()
+        mu_v = np.array([mu_v]*periods)
+        sigma_v = np.array([sigma_v]*periods)
+
     u = np.random.normal( par['mu_u'], par['sigma_u'], periods )
 
     ## Calculate the hidden third party size
