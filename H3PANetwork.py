@@ -8,23 +8,50 @@ import matplotlib.ticker as ticker
 
 import argparse
 
-def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_debt_zero = False, 
-                    revenue_carryover = True, LoggingInterval = 0, Report = False ):
-    """
-    Simulates the model defined by SimParamsDict.
-    If pi is given, then also simulates market 
-    for supplied prices to compare to simulation results. 
-    Also, if pi is supplied, then estimates r for that naive pi in each period
+def H3PAio_simulate(SimParamsDict, v = None, f = 0, tol = 1e-3, initial_debt = 0, min_debt_zero = False, 
+                    revenue_carryover = True, seed = None, LoggingInterval = 0, Report = False ):
+    """Simulates the in-network, out-of-network fee-for-service model defined by SimParamsDict.
 
-    pi = naive in-network price  (default = None)
-    seed = random number generator seed (default = None)
+    Parameters
+    ----------
+    SimParamsDict : dict
+        Dictionary containing the parameters defining the simulation model.
+    v : array_like, optional
+        1D array of costs, with one cost per period (default is None).
+    f : float or array-like, default=0
+        Direct payment to the provider per period from a government agency.
+    tol : float, default = 1e-3
+        If f != 0, then y[i] - k[i] is required to be larger than tol 
+        in order for a direct payment to be applied
+    initial_debt : float or int, default=0
+        Provider outstanding debt entering the simulation.
+    min_deb_zero : bool, default=False
+        If True, the next period's debt is forced to be non-negative.
+    revenue_carryover : bool, default=True
+        If True, revenue in excess of current debt can offset previous debt.
+    seed : int, optional
+        Random number generator seed (default is None).
+    LoggingInterval : int, default=0
+        Print internal variables during each period that is 0 modulo
+        `LoggingInterval`. A value of 0 suppresses printing.
+    Report : bool, default=False
+        If True, print averages of parameters and variables upon returning
+        the results DataFrame.
+    
+    Returns
+    -------
+    pandas.DataFrame
+        DataFrame containing the simulation results across periods.
     """
+
     par = SimParamsToNDarray(SimParamsDict)
 
     if seed is not None:
         np.random.seed( seed)
 
     p_b, k, mu_u, periods = ( par[ky] for ky in ['p_b', 'k', 'mu_u', 'periods'] )
+    f = np.broadcast_to(np.asarray(f, dtype=float), (periods,))
+    po_f_adj = np.zeros(periods)
 
     ## Calculate time lag and resulting variance
     w_tau = np.sqrt(par['tau']) * np.random.normal(0,1,periods)
@@ -32,7 +59,7 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
     sigma_v = par['sigma_a'] * np.sqrt(par['tau']) 
 
     ## cost v and MCO volume u across periods ( if v not provided)
-    if( np.any(v==None)):
+    if( np.any(v==None)):  ## Generate 
         v = np.random.normal( mu_v, sigma_v, periods )
         v = np.maximum( v, par['mu_v'] )
     else:
@@ -94,6 +121,10 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
             p_i[i] = p_b[i] + r[i]*(max(0,HiddensDebt[i])+v[i]*max(0,(h[i] - (y[i] - k[i]))))/u[i]
 
         p_o[i] = max( mu_v[i], p_c[i] - lambda_[i]*(y[i] - k[i]) )
+        if( y[i] - k[i] > tol ):  ##Direct Payments only on out-of-network volume of 1 or more
+            po_f_adj[i] =   f[i]/(y[i] - k[i])
+            p_o[i] +=   po_f_adj[i]
+             
 
         # Update debt for NEXT period 
         NetRevenue = p_i[i]*u[i] + p_o[i]*x[i] - v[i]*(u[i] + x[i])
@@ -110,7 +141,6 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
             print( f"              v  = {v[i]:5.2f}, h - (y-k) = {h[i] - (y[i] - k[i]):5.1f}, HdnCost = {(h[i]*v[i]):,.2f},", end = '')
             print( f" NetRev = {NetRevenue:,.2f}, NewHdebt = {NewHiddenDebt:,.2f} ")
 
-
     # Create Dataframe and use period as index:
     df = pd.DataFrame({
         'Period': np.arange(1, periods + 1),
@@ -120,7 +150,7 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
         'Total_Volume_y': y,
         'Total_Hidden_h': h, 
         'pᵢ': p_i,
-        'pₒ': p_o,
+        'pₒ': p_o - po_f_adj,
         'p$_c$': p_c,
         'r':r,
         'r_est':r_est,
@@ -135,7 +165,7 @@ def H3PAio_simulate(SimParamsDict, v = None, seed = None, initial_debt = 0, min_
         print( "")
         print( "="*100)
         print( f"REPORT: Averages over {periods} periods of Parameters/Variables used in Simulation")
-        report  = f"μᵥ = {par['mu_v'].mean():5.2f},  μᵤ = {par['mu_u'].mean():5.2f},  σᵥ = {sigma_v.mean():5.2f}, σᵤ = {par['sigma_u'].mean():5.2f},  "
+        report  = f"μᵥ = {mu_v.mean():5.2f},  μᵤ = {par['mu_u'].mean():5.2f},  σᵥ = {sigma_v.mean():5.2f}, σᵤ = {par['sigma_u'].mean():5.2f},  "
         report += f"p_b = {par['p_b'].mean():5.2f}, p_n = {par['p_n'].mean():5.2f},   p_c = {np.mean(p_c):5.2f}, τ = {par['tau'].mean():5.2f},  σₐ = {par['sigma_a'].mean():5.2f},  \n"
         report += f"dₐ = {par['d_a'].mean():5.2},  r = {r.mean():5.2f},  hidden = {h.mean():5.1f},  k = {par['k'].mean():5.1f},  "
         report += f"admin_cost = {max(0,(v - par['mu_v']).mean()):5.2f}"
