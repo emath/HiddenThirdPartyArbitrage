@@ -4,7 +4,8 @@ This repository contains Jupyter notebooks, Python simulation scripts, and suppo
 
 Using Kyle's $\lambda$ to model price negotiations between Managed Care Organizations (MCOs) and healthcare providers, the simulations track the cost, reimbursement, and accumulation of a provider's outstanding uncompensated-care debt over time (e.g., for Emergency Room visits).
 
-> **Recommended Starting Point:** Begin with either the notebook or PDF version of **`H3PA_HighVarianceCosts`** for a detailed introduction and full walkthrough of the simulations.
+> **Recommended Starting Point:** Begin with either the notebook or PDF version of **`H3PA_HighVarianceCosts`** for a detailed introduction and full walkthrough of the simulations.  It is preparation for the main document 
+**`H3PA_HealthCareSolutions`** (notebook or pdf).  
 
 ---
 
